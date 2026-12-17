@@ -17,6 +17,7 @@ export type ConfigResourceKind =
 	| 'llm.model'
 	| 'llm.virtualModel'
 	| 'llm.apiKey'
+	| 'identity.apiKey'
 	| 'llm.policy'
 	| 'mcp.target'
 	| 'mcp.policy'
@@ -51,7 +52,7 @@ export type ConfigResourceValue<K extends ConfigResourceKind> = K extends 'model
 				? LlmModel
 				: K extends 'llm.virtualModel'
 					? LlmVirtualModel
-					: K extends 'llm.apiKey'
+					: K extends 'llm.apiKey' | 'identity.apiKey'
 						? VirtualApiKey
 						: K extends 'mcp.target'
 							? McpTargetResource
@@ -82,6 +83,16 @@ export interface ConfigResourcesResponse<K extends ConfigResourceKind = ConfigRe
 	resources: ConfigResource<K>[];
 }
 
+/** The shared (`default`) settings from the file and the database; file fields win. */
+export function settingsBySource<K extends 'llm.settings' | 'mcp.settings'>(
+	resources: ConfigResource<K>[] | undefined
+) {
+	const shared = (resources ?? []).filter(resource => resource.id === 'default');
+	const file = shared.find(resource => resource.source === 'file')?.value;
+	const database = shared.find(resource => resource.source === 'database')?.value;
+	return { file, merged: { ...database, ...file } as ConfigResourceValue<K> };
+}
+
 export function listConfigResources() {
 	return requestJson<ConfigResourcesResponse>('/api/config/resources');
 }
@@ -92,14 +103,17 @@ export function listConfigResourcesByKind<K extends ConfigResourceKind>(kind: K)
 	);
 }
 
+/** Creates or replaces resources. With `createOnly`, an existing one fails with 409. */
 export function putConfigResources<K extends ConfigResourceKind>(
 	kind: K,
-	resources: ConfigResourceValue<K>[]
+	resources: ConfigResourceValue<K>[],
+	createOnly = false
 ) {
 	return requestJson<ConfigResourcesResponse<K>>(
 		`/api/config/resources/${encodeURIComponent(kind)}`,
 		{
 			method: 'PUT',
+			headers: createOnly ? { 'If-None-Match': '*' } : undefined,
 			body: JSON.stringify({
 				resources: resources.map(value => ({ value }))
 			})
@@ -107,23 +121,32 @@ export function putConfigResources<K extends ConfigResourceKind>(
 	);
 }
 
+/** Headers of an item write. `revision` is sent as `If-Match`; a stale one fails with 412. */
+function itemWriteHeaders(revision: number | undefined) {
+	const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+	if (revision !== undefined) headers['If-Match'] = String(revision);
+	return headers;
+}
+
 export function updateConfigResource<K extends ConfigResourceKind>(
 	kind: K,
 	id: string,
-	value: ConfigResourceValue<K>
+	value: ConfigResourceValue<K>,
+	revision?: number
 ) {
 	return requestJson<ConfigResourcesResponse<K>>(
 		`/api/config/resources/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`,
 		{
 			method: 'PUT',
+			headers: itemWriteHeaders(revision),
 			body: JSON.stringify({ value })
 		}
 	);
 }
 
-export function deleteConfigResource(kind: ConfigResourceKind, id: string) {
+export function deleteConfigResource(kind: ConfigResourceKind, id: string, revision?: number) {
 	return requestJson<{ status: string; message: string }>(
 		`/api/config/resources/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`,
-		{ method: 'DELETE' }
+		{ method: 'DELETE', headers: itemWriteHeaders(revision) }
 	);
 }

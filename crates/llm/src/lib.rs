@@ -14,6 +14,7 @@ pub mod bedrock;
 pub mod conversion;
 pub mod copilot;
 pub mod custom;
+pub mod databricks;
 pub mod gemini;
 pub mod model_catalog;
 pub mod openai;
@@ -199,7 +200,7 @@ pub enum InputFormat {
 	Decisions,
 	SystemOne,
 	/// Native Gemini generateContent body
-	Gemini,
+	GenerateContent,
 	/// Native Gemini countTokens body
 	GeminiCountTokens,
 }
@@ -211,7 +212,7 @@ impl InputFormat {
 			InputFormat::Completions
 				| InputFormat::Messages
 				| InputFormat::Responses
-				| InputFormat::Gemini
+				| InputFormat::GenerateContent
 		)
 	}
 
@@ -222,7 +223,7 @@ impl InputFormat {
 			InputFormat::Responses => true,
 			InputFormat::Decisions => false,
 			InputFormat::SystemOne => false,
-			InputFormat::Gemini => true,
+			InputFormat::GenerateContent => true,
 			InputFormat::Realtime => false,
 			InputFormat::Embeddings => false,
 			InputFormat::CountTokens => false,
@@ -236,6 +237,7 @@ impl InputFormat {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum DetectedOperation {
 	Chat,
+	TextCompletion,
 	GenerateContent,
 	Embeddings,
 	CountTokens,
@@ -254,7 +256,7 @@ pub enum ChatFormat {
 	OpenAIResponses,
 	AnthropicMessages,
 	BedrockConverse,
-	VertexGemini,
+	GeminiGenerateContent,
 }
 
 impl ChatFormat {
@@ -265,7 +267,7 @@ impl ChatFormat {
 			ChatFormat::OpenAIResponses => tags::OPENAI_RESPONSES,
 			ChatFormat::AnthropicMessages => tags::ANTHROPIC_MESSAGES,
 			ChatFormat::BedrockConverse => tags::BEDROCK_CONVERSE,
-			ChatFormat::VertexGemini => tags::VERTEX_GEMINI,
+			ChatFormat::GeminiGenerateContent => tags::GEMINI_GENERATE_CONTENT,
 		}
 	}
 }
@@ -303,7 +305,13 @@ pub enum ProviderState {
 	OpenAICompletions {
 		namespaces: Arc<conversion::namespace_tools::NamespaceToolMap>,
 	},
-	VertexGemini,
+	AnthropicMessages {
+		namespaces: Arc<conversion::namespace_tools::NamespaceToolMap>,
+	},
+	GeminiGenerateContent {
+		namespaces: Arc<conversion::namespace_tools::NamespaceToolMap>,
+	},
+	VertexBatchEmbedContents,
 	SystemOneDecisions(Arc<conversion::systemone::from_decisions::State>),
 	DecisionsSystemOne(Arc<conversion::systemone::from_systemone::State>),
 	GeminiSystemOne(Arc<conversion::gemini::from_systemone::State>),
